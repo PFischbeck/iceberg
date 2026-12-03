@@ -50,7 +50,8 @@ public class TestSchema {
           Types.GeometryType.crs84(),
           Types.GeometryType.of("srid:3857"),
           Types.GeographyType.crs84(),
-          Types.GeographyType.of("srid:4269", EdgeAlgorithm.KARNEY));
+          Types.GeographyType.of("srid:4269", EdgeAlgorithm.KARNEY),
+          Types.VectorType.of(Types.VectorType.ElementType.FLOAT, 768));
 
   private static final Schema INITIAL_DEFAULT_SCHEMA =
       new Schema(
@@ -177,6 +178,32 @@ public class TestSchema {
             MIN_FORMAT_VERSIONS.get(Type.TypeID.UNKNOWN));
 
     assertThatCode(() -> Schema.checkCompatibility(schemaWithUnknown, 3))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void fileSupport() {
+    // this needs a different schema because a file reserves the six ids that follow it
+    Schema schemaWithFile =
+        new Schema(
+            Types.NestedField.required(1, "id", Types.LongType.get()),
+            Types.NestedField.optional(2, "top", Types.FileType.of(2)),
+            Types.NestedField.optional(
+                9, "arr", Types.ListType.ofOptional(10, Types.FileType.of(10))));
+    int minVersion = MIN_FORMAT_VERSIONS.get(Type.TypeID.FILE);
+
+    for (int version = 1; version < minVersion; version += 1) {
+      int unsupportedVersion = version;
+      assertThatThrownBy(() -> Schema.checkCompatibility(schemaWithFile, unsupportedVersion))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessage(
+              "Invalid schema for v%s:\n"
+                  + "- Invalid type for top: file is not supported until v%s\n"
+                  + "- Invalid type for arr.element: file is not supported until v%s",
+              unsupportedVersion, minVersion, minVersion);
+    }
+
+    assertThatCode(() -> Schema.checkCompatibility(schemaWithFile, minVersion))
         .doesNotThrowAnyException();
   }
 
